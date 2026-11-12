@@ -22,6 +22,7 @@ Labels:
 
 from __future__ import annotations
 
+import math
 import statistics
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
@@ -98,6 +99,12 @@ def _history_prices(history, window_days: int, now: datetime | None) -> list[flo
         try:
             price = float(price)  # type: ignore[arg-type]
         except (TypeError, ValueError):
+            continue
+        # A price of zero, a negative price, or a non-finite value is not a
+        # real observation (the store rejects these at record time, but
+        # scoring also accepts raw history lists) — drop it rather than
+        # letting it drag the median down or fake a historic low.
+        if not math.isfinite(price) or price <= 0:
             continue
         if ts is not None and ts < cutoff:
             continue

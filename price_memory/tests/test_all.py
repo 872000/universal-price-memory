@@ -80,6 +80,24 @@ def test_scoring_labels():
     assert few.percentile is None
 
 
+def test_scoring_ignores_invalid_prices():
+    # Zero, negative and non-finite observations are not real prices: they
+    # must not drag the median down or fake a historic low.
+    history = [{"price": p, "captured_at": f"2026-08-{i + 1:02d}T12:00:00Z"}
+               for i, p in enumerate([10.0] * 10 + [0, -5.0, float("nan")])]
+    scored = score_sale(history, 11.0, window_days=365)
+    assert scored.sample_size == 10, scored.sample_size
+    assert scored.min_price == 10.0, scored.min_price
+    assert scored.median_price == 10.0
+    assert scored.label == "poor", scored.label
+    assert not scored.is_historic_low
+
+    # History made only of invalid prices is not enough data.
+    junk = [{"price": p, "captured_at": "2026-08-01T12:00:00Z"}
+            for p in (0, -1.0, float("inf"))]
+    assert score_sale(junk, 5.0, window_days=365).label == "insufficient-data"
+
+
 def test_genuine_sale_was_price_check():
     history = [{"price": 10.0, "captured_at": f"2026-08-{i + 1:02d}T12:00:00Z"} for i in range(20)]
     honest = is_genuine_sale(history, 10.0, claimed_was_price=10.0)
@@ -155,6 +173,7 @@ TESTS = [
     test_store_validation,
     test_store_roundtrip,
     test_scoring_labels,
+    test_scoring_ignores_invalid_prices,
     test_genuine_sale_was_price_check,
     test_genuine_sale_suspicious_was_price_still_reports_real_discount,
     test_capture_parse_and_import,
