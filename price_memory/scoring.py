@@ -132,8 +132,15 @@ def score_sale(
     window_days: int = 90,
     now: datetime | None = None,
 ) -> SaleScore:
-    """Score the current price against recent history."""
+    """Score the current price against recent history.
+
+    Raises ValueError for a non-positive or non-finite current price:
+    like an invalid history observation, it is not a real price, and
+    scoring it would fake a historic low (0) or a meaningless label.
+    """
     current_price = float(current_price)
+    if not math.isfinite(current_price) or current_price <= 0:
+        raise ValueError(f"current_price must be a positive finite number, got {current_price!r}")
     prices = _history_prices(history, window_days, now)
     n = len(prices)
 

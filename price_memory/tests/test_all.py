@@ -98,11 +98,22 @@ def test_scoring_ignores_invalid_prices():
     assert score_sale(junk, 5.0, window_days=365).label == "insufficient-data"
 
 
+def test_scoring_rejects_invalid_current_price():
+    history = [{"price": 10.0, "captured_at": f"2026-08-{i + 1:02d}T12:00:00Z"} for i in range(10)]
+    for bad in (0, -5.0, float("nan"), float("inf")):
+        try:
+            score_sale(history, bad, window_days=365)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"invalid current price accepted: {bad!r}")
+
+
 def test_genuine_sale_was_price_check():
     history = [{"price": 10.0, "captured_at": f"2026-08-{i + 1:02d}T12:00:00Z"} for i in range(20)]
-    honest = is_genuine_sale(history, 10.0, claimed_was_price=10.0)
+    honest = is_genuine_sale(history, 10.0, claimed_was_price=10.0, window_days=365)
     assert not honest["was_price_suspicious"]
-    shady = is_genuine_sale(history, 9.0, claimed_was_price=25.0)
+    shady = is_genuine_sale(history, 9.0, claimed_was_price=25.0, window_days=365)
     assert shady["was_price_suspicious"], shady
     assert any("skepticism" in r for r in shady["reasons"])
 
@@ -111,7 +122,7 @@ def test_genuine_sale_suspicious_was_price_still_reports_real_discount():
     # A bogus was-price should be flagged AND still tell the user the real
     # discount against the observed typical price.
     history = [{"price": 10.0, "captured_at": f"2026-08-{i + 1:02d}T12:00:00Z"} for i in range(20)]
-    result = is_genuine_sale(history, 9.0, claimed_was_price=25.0)
+    result = is_genuine_sale(history, 9.0, claimed_was_price=25.0, window_days=365)
     assert result["was_price_suspicious"], result
     assert any("skepticism" in r for r in result["reasons"])
     assert any("real" in r and "discount is 10%" in r for r in result["reasons"]), result["reasons"]
@@ -174,6 +185,7 @@ TESTS = [
     test_store_roundtrip,
     test_scoring_labels,
     test_scoring_ignores_invalid_prices,
+    test_scoring_rejects_invalid_current_price,
     test_genuine_sale_was_price_check,
     test_genuine_sale_suspicious_was_price_still_reports_real_discount,
     test_capture_parse_and_import,
